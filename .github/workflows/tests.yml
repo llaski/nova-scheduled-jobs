@@ -44,19 +44,6 @@ jobs:
           tools: composer:v2
           coverage: none
 
-      # Dependabot cannot read Actions secrets; Composer/PHP Dependabot PRs need the
-      # same NOVA_* values under Settings → Secrets and variables → Dependabot.
-      - name: Require Dependabot Nova secrets
-        if: github.actor == 'dependabot[bot]'
-        env:
-          NOVA_USERNAME: ${{ secrets.NOVA_USERNAME }}
-          NOVA_LICENSE_KEY: ${{ secrets.NOVA_LICENSE_KEY }}
-        run: |
-          if [ -z "$NOVA_USERNAME" ] || [ -z "$NOVA_LICENSE_KEY" ]; then
-            echo "::error::Dependabot cannot use Actions secrets. Add NOVA_USERNAME and NOVA_LICENSE_KEY under Settings → Secrets and variables → Dependabot (same values as Actions) so Composer Dependabot PRs can install laravel/nova."
-            exit 1
-          fi
-
       - name: Setup Laravel Nova Credentials
         run: composer config http-basic.nova.laravel.com "${NOVA_USERNAME}" "${NOVA_LICENSE_KEY}"
         env:
