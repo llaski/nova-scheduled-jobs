@@ -2,6 +2,15 @@ name: Tests
 
 on:
   pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "routes/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+      - "phpstan.neon.dist"
+      - ".github/workflows/tests.yml"
 
 jobs:
   unit-tests:

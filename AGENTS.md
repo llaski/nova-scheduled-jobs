@@ -11,6 +11,10 @@ Laravel Nova package: Tool + Card for scheduled commands/jobs. Nova Composer cre
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md). Keep public API changes SemVer-safe.
 
+## CI / Nova credentials
+
+PHP tests and analysis install `laravel/nova` from nova.laravel.com, so `NOVA_USERNAME` and `NOVA_LICENSE_KEY` must exist as both Actions and Dependabot secrets. Tests / PHP Analysis path-filter npm-only PRs, but still run when `composer.json` / `composer.lock` (or PHP sources) change.
+
 ## Cursor Cloud: Nova screenshots
 
 Before capturing screenshots or recordings of Nova:
