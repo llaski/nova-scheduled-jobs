@@ -2,6 +2,13 @@
 
 All notable changes to `nova-scheduled-jobs` will be documented in this file
 
+## 7.1.1 - 2026.12.06
+
+-   Group Dependabot security updates into one pull request per ecosystem (#111)
+-   Bump development dependencies: node-forge 1.4.4 (#108), cross-spawn 7.1.2 (#107), terser 4.8.2 (#106), @vue/compiler-sfc 3.5.46 and postcss 8.5.34 (#110)
+-   Skip PHP CI jobs on npm-only Dependabot pull requests (#109)
+-   Bump actions/checkout from 4 to 7 (#102)
+
 ## 7.1.0 - 2026.11.16
 
 -   Resolve scheduled command descriptions from the Symfony `AsCommand` attribute when `$description` is not set on the command class (#46)
