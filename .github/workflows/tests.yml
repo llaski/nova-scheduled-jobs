@@ -2,6 +2,15 @@ name: Tests
 
 on:
   pull_request:
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "routes/**"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml"
+      - "phpstan.neon.dist"
+      - ".github/workflows/tests.yml"
 
 jobs:
   unit-tests:
@@ -36,10 +45,15 @@ jobs:
           coverage: none
 
       - name: Setup Laravel Nova Credentials
-        run: composer config http-basic.nova.laravel.com "${NOVA_USERNAME}" "${NOVA_LICENSE_KEY}"
         env:
           NOVA_USERNAME: ${{ secrets.NOVA_USERNAME }}
           NOVA_LICENSE_KEY: ${{ secrets.NOVA_LICENSE_KEY }}
+        run: |
+          if [ -z "$NOVA_USERNAME" ] || [ -z "$NOVA_LICENSE_KEY" ]; then
+            echo "::error::NOVA_USERNAME / NOVA_LICENSE_KEY are empty. Actions secrets are not available to Dependabot — add the same values under Settings → Secrets and variables → Dependabot."
+            exit 1
+          fi
+          composer config http-basic.nova.laravel.com "$NOVA_USERNAME" "$NOVA_LICENSE_KEY"
 
       - name: Install composer dependencies
         run: |
