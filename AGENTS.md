@@ -13,7 +13,11 @@ Follow [CONTRIBUTING.md](CONTRIBUTING.md). Keep public API changes SemVer-safe.
 
 ## CI / Nova credentials
 
-PHP tests and analysis install `laravel/nova` from nova.laravel.com, so `NOVA_USERNAME` and `NOVA_LICENSE_KEY` must exist as both Actions secrets and Dependabot secrets (Actions secrets are not available to Dependabot-triggered workflows). npm-only PRs skip those PHP workflows via path filters.
+PHP tests and analysis install `laravel/nova` from nova.laravel.com.
+
+- **Actions secrets** — required for normal PRs (`NOVA_USERNAME`, `NOVA_LICENSE_KEY`).
+- **Dependabot secrets** — same two names/values under Settings → Secrets and variables → Dependabot. Actions secrets are not available to Dependabot-triggered workflows; without Dependabot secrets, Composer/PHP Dependabot PRs cannot install Nova.
+- **Path filters** — Tests / PHP Analysis skip npm-only PRs, but still run when `composer.json` / `composer.lock` (or PHP sources) change. Dependabot already covers PHP via the `composer` ecosystem in `.github/dependabot.yml`.
 
 ## Cursor Cloud: Nova screenshots
 
