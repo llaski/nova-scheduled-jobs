@@ -2,6 +2,10 @@
 
 All notable changes to `nova-scheduled-jobs` will be documented in this file
 
+## 7.1.2 - 2026.12.28
+
+-   Bump development dependencies: @vue/compiler-sfc 3.5.47 (#113) and 3.5.48 (#116), postcss 8.5.35 (#114), node-forge (#115)
+
 ## 7.1.1 - 2026.12.06
 
 -   Group Dependabot security updates into one pull request per ecosystem (#111)
