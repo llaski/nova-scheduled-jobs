@@ -1,0 +1,213 @@
+name: Tag Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Semver to release (empty = top CHANGELOG.md heading)"
+        required: false
+        type: string
+      agent:
+        description: "AI CLI provider"
+        required: true
+        type: choice
+        default: cursor
+        options:
+          - cursor
+          - grok
+      model:
+        description: "Optional model id (CLI default when empty)"
+        required: false
+        type: string
+      draft:
+        description: "Create as draft release"
+        required: true
+        type: boolean
+        default: false
+      prerelease:
+        description: "Mark as prerelease"
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      previous_tag: ${{ steps.prev_tag.outputs.previous_tag }}
+      draft: ${{ github.event.inputs.draft }}
+      prerelease: ${{ github.event.inputs.prerelease }}
+
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Resolve version
+        id: resolve
+        run: |
+          set -euo pipefail
+          INPUT="${{ github.event.inputs.version }}"
+          if [[ -n "$INPUT" ]]; then
+            if [[ ! "$INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?(\+[a-zA-Z0-9.]+)?$ ]]; then
+              echo "Invalid semver: $INPUT" >&2
+              exit 1
+            fi
+            VERSION="$INPUT"
+          else
+            VERSION="$(grep -m1 -E '^## [0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | sed -E 's/^## ([0-9]+\.[0-9]+\.[0-9]+[^ ]*).*/\1/')"
+            if [[ -z "$VERSION" ]]; then
+              echo "Could not parse version from CHANGELOG.md" >&2
+              exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Resolved version: **$VERSION**" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gate release cut
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TOP="$(grep -m1 -E '^## [0-9]+\.[0-9]+\.[0-9]+' CHANGELOG.md | sed -E 's/^## ([0-9]+\.[0-9]+\.[0-9]+[^ ]*).*/\1/')"
+          if [[ "$TOP" != "$VERSION" ]]; then
+            echo "CHANGELOG top version ($TOP) does not match release version ($VERSION)" >&2
+            exit 1
+          fi
+          if git ls-remote --tags origin "refs/tags/${VERSION}" | grep -q .; then
+            echo "Tag already exists on origin: $VERSION" >&2
+            exit 1
+          fi
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "GitHub release already exists: $VERSION" >&2
+            exit 1
+          fi
+          echo "Gates passed for $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Previous release tag
+        id: prev_tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREV="$(gh release view --json tagName -q .tagName 2>/dev/null || true)"
+          echo "previous_tag=$PREV" >> "$GITHUB_OUTPUT"
+          if [[ -n "$PREV" ]]; then
+            echo "Previous release tag: \`$PREV\`" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No previous release tag (first release)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Preview generate-notes
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+          PREV: ${{ steps.prev_tag.outputs.previous_tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "## Generate-notes preview" >> "$GITHUB_STEP_SUMMARY"
+          ARGS=(
+            api "repos/${GITHUB_REPOSITORY}/releases/generate-notes"
+            -f "tag_name=${VERSION}"
+            -f target_commitish=master
+          )
+          if [[ -n "$PREV" ]]; then
+            ARGS+=(-f "previous_tag_name=${PREV}")
+          fi
+          BODY="$(gh "${ARGS[@]}" --jq .body)"
+          {
+            echo '```markdown'
+            echo "$BODY"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Node.js
+        if: github.event.inputs.agent == 'grok'
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      - name: Install Grok CLI
+        if: github.event.inputs.agent == 'grok'
+        run: npm i -g @xai-official/grok@latest
+
+      - name: Run tag-release skill (agent)
+        env:
+          RELEASE_AGENT: ${{ github.event.inputs.agent }}
+          RELEASE_MODEL: ${{ github.event.inputs.model }}
+          RELEASE_VERSION: ${{ steps.resolve.outputs.version }}
+          RELEASE_DRAFT: ${{ github.event.inputs.draft }}
+          RELEASE_PRERELEASE: ${{ github.event.inputs.prerelease }}
+          CURSOR_API_KEY: ${{ secrets.CURSOR_API_KEY }}
+          XAI_API_KEY: ${{ secrets.XAI_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          chmod +x .github/scripts/run-tag-release-agent.sh
+          .github/scripts/run-tag-release-agent.sh
+
+  publish:
+    name: Publish release
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout master
+        uses: actions/checkout@v7
+        with:
+          ref: master
+          fetch-depth: 0
+
+      - name: Create GitHub release
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PREV: ${{ needs.prepare.outputs.previous_tag }}
+          DRAFT: ${{ needs.prepare.outputs.draft }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ARGS=(
+            release create "$VERSION"
+            --target master
+            --title "$VERSION"
+            --generate-notes
+            --fail-on-no-commits
+          )
+          if [[ -n "$PREV" ]]; then
+            ARGS+=(--notes-start-tag "$PREV")
+          fi
+          if [[ "$DRAFT" == "true" ]]; then
+            ARGS+=(--draft)
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            ARGS+=(--prerelease)
+          fi
+          gh "${ARGS[@]}"
+
+      - name: Release summary
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          JSON="$(gh release view "$VERSION" --json url,tagName,name,isDraft,isPrerelease)"
+          URL="$(echo "$JSON" | jq -r .url)"
+          echo "## Release published" >> "$GITHUB_STEP_SUMMARY"
+          echo "- URL: $URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Notes: GitHub generate-notes" >> "$GITHUB_STEP_SUMMARY"
+          echo "$JSON" | jq .

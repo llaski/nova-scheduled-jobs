@@ -20,6 +20,20 @@ Cut a GitHub Release from `master`. Notes always come from GitHub **generate-not
 
 Draft or prerelease only when the user asks.
 
+## GitHub Actions (CI mode)
+
+Used by [`.github/workflows/tag-release.yml`](../../../.github/workflows/tag-release.yml) via [`.github/scripts/run-tag-release-agent.sh`](../../../.github/scripts/run-tag-release-agent.sh).
+
+| | |
+| --- | --- |
+| Repo | `llaski/nova-scheduled-jobs` |
+| Target | `master` |
+| Step 1 | Skip interactive confirm; use workflow inputs (`version`, `draft`, `prerelease`). |
+| Steps 2–3 | Required; re-verify gates and acknowledge the generate-notes preview (workflow logs the preview to the job summary). |
+| Steps 4–5 | **Do not run** in the agent step. After a maintainer approves the **`release`** environment, CI runs step 4 deterministically with `gh release create --generate-notes`. |
+
+Notes policy unchanged: never paste `CHANGELOG.md` as the release body.
+
 ## Steps
 
 ### 1. Confirm the cut
